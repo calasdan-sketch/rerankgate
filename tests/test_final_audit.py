@@ -3,7 +3,10 @@ chunk-id uniqueness, empty-index behavior, and determinism claims."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
+
+import pytest
 
 from rerankgate.config import PipelineConfig
 from rerankgate.documents import Document, chunk_text
@@ -11,7 +14,13 @@ from rerankgate.embeddings import FakeEmbeddings
 from rerankgate.metrics import EvalItem, aggregate
 from rerankgate.pipeline import ANSWERABLE, INSUFFICIENT, RAGPipeline
 
+needs_numpy = pytest.mark.skipif(
+    importlib.util.find_spec("numpy") is None,
+    reason="vector persistence needs numpy (pip install rerankgate[local])",
+)
 
+
+@needs_numpy
 def test_save_load_with_vectors_roundtrip(hybrid_pipeline, tmp_path):
     """Vectors persist and reload: hybrid modes survive a save/load cycle."""
     store = str(tmp_path / "store")
@@ -31,6 +40,7 @@ def test_save_load_with_vectors_roundtrip(hybrid_pipeline, tmp_path):
     assert res.verdict == ANSWERABLE
 
 
+@needs_numpy
 def test_load_vector_store_without_backend_degrades(tmp_path):
     """A vector-bearing store loads BM25-only (not crash) without embeddings."""
     pipe = RAGPipeline(config=PipelineConfig(use_vectors=True), embeddings=FakeEmbeddings(dim=16))
@@ -48,6 +58,7 @@ def test_load_vector_store_without_backend_degrades(tmp_path):
     assert res.verdict in (ANSWERABLE, INSUFFICIENT)
 
 
+@needs_numpy
 def test_dim_mismatch_vectors_reembedded_not_trusted(tmp_path):
     """Stored vectors from a different model are re-embedded, never trusted."""
     pipe = RAGPipeline(config=PipelineConfig(use_vectors=True), embeddings=FakeEmbeddings(dim=16))

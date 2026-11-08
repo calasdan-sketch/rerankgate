@@ -34,6 +34,10 @@ class DocumentStore:
         vectors: list[list[float]] | None = None,
         meta: dict | None = None,
     ) -> None:
+        if vectors is not None and not _HAS_NUMPY:
+            # Fail before writing anything: a half-written store would
+            # claim has_vectors with no vectors file.
+            raise RuntimeError("numpy is required to persist vectors")
         os.makedirs(self.path, exist_ok=True)
         with open(self.chunks_file, "w", encoding="utf-8") as f:
             for ch in chunks:
@@ -49,8 +53,6 @@ class DocumentStore:
                 f,
             )
         if vectors is not None:
-            if not _HAS_NUMPY:
-                raise RuntimeError("numpy is required to persist vectors")
             import numpy as np
 
             np.save(self.vectors_file, np.asarray(vectors, dtype=np.float32))
