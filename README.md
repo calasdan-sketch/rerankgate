@@ -83,8 +83,9 @@ Presets: `strict` (0.70) · `balanced` (0.55, default) · `lenient` (0.40).
 - **Fusion:** Reciprocal Rank Fusion (k=60) — rank-based, no cross-system score
   normalization hacks. Per-system weights available in `PipelineConfig`.
 - **Retries:** RM3-style pseudo-relevance feedback expands the query from the
-  failed attempt's top docs — no LLM needed. Hard cap of 2 retries plus
-  diminishing-returns early stop: the loop always terminates.
+  failed attempt's top docs — no LLM needed. Retries are capped (default 2,
+  `max_retries` / `--max-retries`) plus a diminishing-returns early stop: the
+  loop always terminates.
 - **Abstention > hallucination:** on `insufficient` the pipeline returns
   best-effort evidence with gate reasons so the caller can decide — it never
   silently hands weak context to an LLM.
