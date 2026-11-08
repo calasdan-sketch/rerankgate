@@ -100,3 +100,15 @@ def test_cli_eval(store, tmp_path, capsys):
     assert "recall_at_k" in report
     assert "gate_precision" in report
     assert "abstention_rate" in report
+
+
+def test_cli_query_fail_on_insufficient_exits_3(store, capsys):
+    argv = ["query", "--store", store, "--no-vectors", "--gate-preset", "strict"]
+    assert main([*argv, "--fail-on-insufficient", "xylophone concerto tickets"]) == 3
+    assert main([*argv, "xylophone concerto tickets"]) == 0
+    assert main([*argv, "--fail-on-insufficient", "--json", "xylophone concerto tickets"]) == 3
+
+
+def test_cli_query_fail_on_insufficient_passes_answerable(store):
+    argv = ["query", "--store", store, "--no-vectors", "--fail-on-insufficient"]
+    assert main([*argv, "What is retrieval-augmented generation?"]) == 0

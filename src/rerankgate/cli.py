@@ -73,9 +73,12 @@ def cmd_query(args: argparse.Namespace) -> int:
     pipe = _pipeline_for(args)
     result = pipe.ask(args.query)
     out = result.to_dict()
+    # needs_review only happens when a generator ran, which the CLI never does,
+    # so only `insufficient` fails the run.
+    rc = 3 if args.fail_on_insufficient and out["verdict"] == "insufficient" else 0
     if args.json:
         print(json.dumps(out, indent=2))
-        return 0
+        return rc
     print(f"verdict:  {out['verdict']}")
     print(
         f"gate:     {'PASS' if out['gate']['passed'] else 'FAIL'} "
@@ -93,7 +96,7 @@ def cmd_query(args: argparse.Namespace) -> int:
     for ev in out["evidence"][:10]:
         snippet = ev["text"][:120].replace("\n", " ")
         print(f"  [{ev['score']:.3f}] {ev['chunk_id']}: {snippet}...")
-    return 0
+    return rc
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
@@ -138,6 +141,11 @@ def build_parser() -> argparse.ArgumentParser:
     pq.add_argument("--store", required=True)
     pq.add_argument("query")
     pq.add_argument("--json", action="store_true")
+    pq.add_argument(
+        "--fail-on-insufficient",
+        action="store_true",
+        help="exit 3 when the verdict is insufficient (default: always exit 0)",
+    )
     _common(pq)
     pq.set_defaults(func=cmd_query)
 

@@ -56,6 +56,7 @@ rerankgate ingest --input corpus.jsonl --store ./store
 
 rerankgate query --store ./store "What is RAG?"
 rerankgate query --store ./store --gate-preset lenient --json "..."
+rerankgate query --store ./store --fail-on-insufficient "..."  # exit 3 on insufficient
 
 # Evaluate retrieval + gate on labeled data, then tune the threshold.
 # qrels JSONL: {"query": ..., "relevant_ids": [...], "answerable": true/false}
@@ -71,6 +72,11 @@ Bad input exits with code 2 and one line on stderr instead of a traceback,
 e.g. `rerankgate: corpus.jsonl:3: invalid JSON (Expecting value)`. A missing
 `query` in a qrels file and a missing or unreadable `--store` are reported the
 same way.
+
+`query` exits 0 by default whatever the verdict. With `--fail-on-insufficient`
+it exits 3 when the verdict is `insufficient`, so a script or CI step can stop
+there. `needs_review` never fails the run: it only happens when a generator
+ran, and the CLI does not run one.
 
 ## How the gate works
 
