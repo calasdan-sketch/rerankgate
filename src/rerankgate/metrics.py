@@ -104,3 +104,31 @@ def aggregate(
     rep.abstention_rate = abstentions / len(items)
     rep.answerable_rate = answerable_out / len(items)
     return rep
+
+
+def sweep(items: list[EvalItem], results: list[dict], thresholds: list[float]) -> list[dict]:
+    """Gate precision/recall/abstention per threshold, from one eval pass.
+
+    A query passes at threshold t when its first-attempt gate score is >= t
+    and no hard floor failed. Retries are not re-simulated per threshold.
+    """
+    rows = []
+    for t in thresholds:
+        verdicts = [
+            {
+                "verdict": "answerable"
+                if r["gate_floors_ok"] and r["gate_score"] >= t
+                else "insufficient"
+            }
+            for r in results
+        ]
+        rep = aggregate(items, verdicts).to_dict()
+        rows.append(
+            {
+                "threshold": t,
+                "gate_precision": rep["gate_precision"],
+                "gate_recall": rep["gate_recall"],
+                "abstention_rate": rep["abstention_rate"],
+            }
+        )
+    return rows

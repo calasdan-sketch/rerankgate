@@ -32,6 +32,9 @@ _EXPLANATIONS = {
 }
 
 
+# Reasons that fail the gate whatever the threshold.
+HARD_FLOORS = frozenset({NO_EVIDENCE, LOW_TOP_SCORE, LOW_COVERAGE})
+
 @dataclass
 class GateFeatures:
     top_score: float = 0.0  # normalized top-1 rerank score [0,1]

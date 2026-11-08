@@ -6,9 +6,9 @@ import argparse
 import json
 import sys
 
-from rerankgate.config import PipelineConfig
+from rerankgate.config import GateConfig, PipelineConfig
 from rerankgate.documents import Document
-from rerankgate.metrics import EvalItem
+from rerankgate.metrics import EvalItem, sweep
 from rerankgate.pipeline import RAGPipeline
 
 
@@ -112,10 +112,33 @@ def cmd_eval(args: argparse.Namespace) -> int:
                 answerable=bool(obj.get("answerable", True)),
             )
         )
+    if args.sweep:
+        return _print_sweep(args, items, pipe.evaluate_results(items))
     report = pipe.evaluate(items)
     if args.summary:
         report = {k: v for k, v in report.items() if k != "per_query"}
     print(json.dumps(report, indent=2))
+    return 0
+
+
+def _print_sweep(args: argparse.Namespace, items: list[EvalItem], results: list[dict]) -> int:
+    if args.step <= 0 or args.sweep_from > args.sweep_to:
+        _die("--sweep needs --step > 0 and --from <= --to")
+    n = int((args.sweep_to - args.sweep_from) / args.step + 1e-9) + 1
+    thresholds = [round(args.sweep_from + i * args.step, 4) for i in range(n)]
+    presets = {GateConfig().preset(p).threshold: p for p in ("strict", "balanced", "lenient")}
+    print("threshold  gate_precision  gate_recall  abstention_rate  preset")
+    for row in sweep(items, results, thresholds):
+        print(
+            f"{row['threshold']:.2f}       {row['gate_precision']:<15.4f} "
+            f"{row['gate_recall']:<12.4f} {row['abstention_rate']:<16.4f} "
+            f"{presets.get(row['threshold'], '')}"
+        )
+    print(
+        f"\n{len(items)} queries; hard floors from --gate-preset "
+        f"{args.gate_preset or 'balanced'}.\n"
+        "sweep uses first-attempt gate scores; retries not re-run per threshold"
+    )
     return 0
 
 
@@ -157,6 +180,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print aggregate metrics only, without the per-query detail",
     )
+    pe.add_argument(
+        "--sweep",
+        action="store_true",
+        help="print gate precision/recall/abstention per threshold from one pass",
+    )
+    pe.add_argument("--from", dest="sweep_from", type=float, default=0.30)
+    pe.add_argument("--to", dest="sweep_to", type=float, default=0.80)
+    pe.add_argument("--step", type=float, default=0.05)
     _common(pe)
     pe.set_defaults(func=cmd_eval)
     return p

@@ -12,7 +12,7 @@ from rerankgate.bm25 import BM25Index
 from rerankgate.config import PipelineConfig
 from rerankgate.documents import Chunk, Document, chunk_text
 from rerankgate.embeddings import EmbeddingBackend, SentenceTransformerBackend
-from rerankgate.gate import GateDecision, SufficiencyGate
+from rerankgate.gate import HARD_FLOORS, GateDecision, SufficiencyGate
 from rerankgate.judge import FaithfulnessReport, HeuristicJudge, Judge
 from rerankgate.metrics import EvalItem, aggregate
 from rerankgate.rerank import FeatureReranker, Reranker
@@ -287,15 +287,27 @@ class RAGPipeline:
             trace=trace,
         )
 
-    def evaluate(self, items: list[EvalItem]) -> dict:
-        """Run the eval harness: retrieval metrics + gate confusion matrix."""
+    def evaluate_results(self, items: list[EvalItem]) -> list[dict]:
+        """Ask every eval query once; per-query results for `aggregate`/`sweep`.
+
+        `gate_score` and `gate_floors_ok` come from the first attempt (before
+        any rewrite retry), so a threshold sweep can reuse them without
+        re-running retrieval.
+        """
         results = []
         for item in items:
             res = self.ask(item.query)
+            first = res.attempts[0].gate
             results.append(
                 {
                     "retrieved_ids": [c.chunk.id for c in res.evidence],
                     "verdict": res.verdict,
+                    "gate_score": first["score"],
+                    "gate_floors_ok": not set(first["reasons"]) & HARD_FLOORS,
                 }
             )
-        return aggregate(items, results).to_dict()
+        return results
+
+    def evaluate(self, items: list[EvalItem]) -> dict:
+        """Run the eval harness: retrieval metrics + gate confusion matrix."""
+        return aggregate(items, self.evaluate_results(items)).to_dict()

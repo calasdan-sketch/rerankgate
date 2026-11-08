@@ -62,11 +62,22 @@ rerankgate query --store ./store --fail-on-insufficient "..."  # exit 3 on insuf
 # qrels JSONL: {"query": ..., "relevant_ids": [...], "answerable": true/false}
 rerankgate eval --store ./store --qrels eval.jsonl
 rerankgate eval --store ./store --qrels eval.jsonl --summary  # aggregates only
+rerankgate eval --store ./store --qrels eval.jsonl --sweep    # threshold table
+rerankgate eval --store ./store --qrels eval.jsonl --sweep --from 0.3 --to 0.8 --step 0.05
 ```
 
 `rerankgate eval` reports recall@k, MRR (over answerable items), the gate
 confusion matrix (precision/recall of PASS vs your labels), and the abstention
 rate — use it to pick a threshold/preset instead of trusting the defaults.
+
+`--sweep` runs retrieval once and prints gate precision, gate recall, and
+abstention rate for each threshold in the range. Rows that match a preset's
+threshold are labelled. It does not recommend a threshold: the trade-off
+between answering and abstaining is yours. Two limits: it uses each query's
+first-attempt gate score, so rewrite retries are not re-run per threshold
+(compare it with `eval --max-retries 0`), and the hard floors (minimum coverage
+and top score) stay those of `--gate-preset`, while a real preset also changes
+its minimum coverage.
 
 Bad input exits with code 2 and one line on stderr instead of a traceback,
 e.g. `rerankgate: corpus.jsonl:3: invalid JSON (Expecting value)`. A missing
