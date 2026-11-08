@@ -89,6 +89,47 @@ it exits 3 when the verdict is `insufficient`, so a script or CI step can stop
 there. `needs_review` never fails the run: it only happens when a generator
 ran, and the CLI does not run one.
 
+## BEIR datasets
+
+`ingest --beir DIR` reads a BEIR dataset's `corpus.jsonl` (title and text are
+joined). `eval --beir DIR [--split test]` reads `queries.jsonl` and
+`qrels/{split}.tsv`; a qrels score above 0 counts as relevant, and only queries
+with qrels in that split are evaluated. Only the standard library is used.
+
+### SciFact, BM25-only (one run, 2026-11-07)
+
+Run on rerankgate 0.2.0 from source, BM25-only mode, default settings
+(`balanced` preset, up to 2 rewrite retries), on the BEIR SciFact test split
+(5,183 documents chunked into 22,496 chunks, 300 queries):
+
+```bash
+rerankgate ingest --beir scifact --store scifact_store --no-vectors
+rerankgate eval --store scifact_store --beir scifact --no-vectors --summary
+```
+
+| metric | value |
+|---|---|
+| recall@1 | 0.4467 |
+| recall@3 | 0.5467 |
+| recall@5 | 0.5900 |
+| recall@10 | 0.6867 |
+| MRR | 0.5135 |
+| abstention rate | 0.1667 |
+
+How to read these numbers:
+
+- rerankgate's recall@k is the share of queries with at least one relevant
+  document in the top k evidence chunks (a hit rate). It is not BEIR's
+  recall@k (share of all relevant documents found) and not nDCG@10, so it
+  cannot be compared directly with the BEIR leaderboard.
+- The evidence is the final output of the pipeline (rerank and any rewrite
+  retries included), not a raw BM25 ranking.
+- BEIR has no unanswerable queries, so every query is labelled answerable.
+  Gate precision is therefore 1.0 by construction and means nothing here. The
+  abstention rate is the useful number: the gate held back 50 of 300 queries
+  that do have a relevant document in the corpus.
+- This is one dataset, one run, BM25-only. Hybrid mode was not measured.
+
 ## How the gate works
 
 The sufficiency gate is a fixed weighted heuristic over interpretable features —

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import os
 import sys
 
 from rerankgate.config import GateConfig, PipelineConfig
@@ -54,12 +56,68 @@ def _pipeline_for(args: argparse.Namespace, *, for_ingest: bool = False) -> RAGP
         _die(f"cannot load store {args.store!r}: {exc}")
 
 
-def cmd_ingest(args: argparse.Namespace) -> int:
+def _jsonl_docs(path: str) -> list[Document]:
     docs: list[Document] = []
-    for line_no, obj in _read_jsonl(args.input):
+    for line_no, obj in _read_jsonl(path):
         text = obj.get("text", "")
         meta = {k: v for k, v in obj.items() if k not in ("id", "text")}
         docs.append(Document(id=str(obj.get("id", f"doc-{line_no - 1}")), text=text, metadata=meta))
+    return docs
+
+
+def _beir_docs(beir_dir: str) -> list[Document]:
+    path = os.path.join(beir_dir, "corpus.jsonl")
+    docs: list[Document] = []
+    for line_no, obj in _read_jsonl(path):
+        if "_id" not in obj:
+            _die(f"{path}:{line_no}: missing '_id'")
+        title = str(obj.get("title") or "").strip()
+        text = str(obj.get("text") or "")
+        docs.append(
+            Document(
+                id=str(obj["_id"]),
+                text=f"{title}\n\n{text}" if title else text,
+                metadata={"title": title} if title else {},
+            )
+        )
+    return docs
+
+
+def _beir_items(beir_dir: str, split: str) -> list[EvalItem]:
+    """BEIR queries + qrels/{split}.tsv; score > 0 is relevant, all answerable."""
+    qrels_path = os.path.join(beir_dir, "qrels", f"{split}.tsv")
+    relevant: dict[str, list[str]] = {}
+    try:
+        with open(qrels_path, encoding="utf-8", newline="") as f:
+            for line_no, row in enumerate(csv.reader(f, delimiter="\t"), start=1):
+                if not row or (line_no == 1 and row[0] == "query-id"):
+                    continue
+                if len(row) != 3:
+                    _die(f"{qrels_path}:{line_no}: expected query-id, corpus-id, score")
+                qid, cid, score = row
+                try:
+                    if int(score) > 0:
+                        relevant.setdefault(qid, []).append(cid)
+                except ValueError:
+                    _die(f"{qrels_path}:{line_no}: score {score!r} is not an integer")
+    except (OSError, UnicodeDecodeError) as exc:
+        _die(f"cannot read {qrels_path}: {exc}")
+    queries_path = os.path.join(beir_dir, "queries.jsonl")
+    items: list[EvalItem] = []
+    for line_no, obj in _read_jsonl(queries_path):
+        if "_id" not in obj or "text" not in obj:
+            _die(f"{queries_path}:{line_no}: missing '_id' or 'text'")
+        ids = relevant.get(str(obj["_id"]))
+        if ids:  # queries outside this split have no qrels
+            items.append(EvalItem(query=obj["text"], relevant_ids=ids, answerable=True))
+    return items
+
+
+def cmd_ingest(args: argparse.Namespace) -> int:
+    if args.beir:
+        docs = _beir_docs(args.beir)
+    else:
+        docs = _jsonl_docs(args.input)
     pipe = _pipeline_for(args, for_ingest=True)
     n_chunks = pipe.ingest(docs)
     pipe.save(args.store)
@@ -99,12 +157,11 @@ def cmd_query(args: argparse.Namespace) -> int:
     return rc
 
 
-def cmd_eval(args: argparse.Namespace) -> int:
-    pipe = _pipeline_for(args)
+def _qrels_items(path: str) -> list[EvalItem]:
     items: list[EvalItem] = []
-    for line_no, obj in _read_jsonl(args.qrels):
+    for line_no, obj in _read_jsonl(path):
         if "query" not in obj:
-            _die(f"{args.qrels}:{line_no}: missing 'query'")
+            _die(f"{path}:{line_no}: missing 'query'")
         items.append(
             EvalItem(
                 query=obj["query"],
@@ -112,6 +169,15 @@ def cmd_eval(args: argparse.Namespace) -> int:
                 answerable=bool(obj.get("answerable", True)),
             )
         )
+    return items
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    pipe = _pipeline_for(args)
+    if args.beir:
+        items = _beir_items(args.beir, args.split)
+    else:
+        items = _qrels_items(args.qrels)
     if args.sweep:
         return _print_sweep(args, items, pipe.evaluate_results(items))
     report = pipe.evaluate(items)
@@ -155,7 +221,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--no-vectors", action="store_true", help="force BM25-only mode")
 
     pi = sub.add_parser("ingest", help="ingest a JSONL corpus into a store")
-    pi.add_argument("--input", required=True, help="JSONL with {id, text, ...metadata}")
+    src = pi.add_mutually_exclusive_group(required=True)
+    src.add_argument("--input", help="JSONL with {id, text, ...metadata}")
+    src.add_argument("--beir", help="BEIR dataset dir (reads corpus.jsonl)")
     pi.add_argument("--store", required=True, help="output store directory")
     _common(pi)
     pi.set_defaults(func=cmd_ingest)
@@ -174,7 +242,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     pe = sub.add_parser("eval", help="evaluate retrieval + gate on labeled qrels")
     pe.add_argument("--store", required=True)
-    pe.add_argument("--qrels", required=True, help="JSONL with {query, relevant_ids, answerable}")
+    labels = pe.add_mutually_exclusive_group(required=True)
+    labels.add_argument("--qrels", help="JSONL with {query, relevant_ids, answerable}")
+    labels.add_argument("--beir", help="BEIR dataset dir (queries.jsonl + qrels/SPLIT.tsv)")
+    pe.add_argument("--split", default="test", help="BEIR qrels split (default: test)")
     pe.add_argument(
         "--summary",
         action="store_true",
