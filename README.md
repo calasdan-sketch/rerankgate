@@ -67,6 +67,11 @@ rerankgate eval --store ./store --qrels eval.jsonl --summary  # aggregates only
 confusion matrix (precision/recall of PASS vs your labels), and the abstention
 rate — use it to pick a threshold/preset instead of trusting the defaults.
 
+Bad input exits with code 2 and one line on stderr instead of a traceback,
+e.g. `rerankgate: corpus.jsonl:3: invalid JSON (Expecting value)`. A missing
+`query` in a qrels file and a missing or unreadable `--store` are reported the
+same way.
+
 ## How the gate works
 
 The sufficiency gate is a fixed weighted heuristic over interpretable features —

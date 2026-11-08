@@ -12,6 +12,32 @@ from rerankgate.metrics import EvalItem
 from rerankgate.pipeline import RAGPipeline
 
 
+def _die(msg: str) -> None:
+    print(f"rerankgate: {msg}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def _read_jsonl(path: str) -> list[tuple[int, dict]]:
+    """Return (line_no, object) pairs; bad input exits 2 with one clean line."""
+    rows: list[tuple[int, dict]] = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line_no, line in enumerate(f, start=1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    _die(f"{path}:{line_no}: invalid JSON ({exc.msg})")
+                if not isinstance(obj, dict):
+                    _die(f"{path}:{line_no}: expected a JSON object")
+                rows.append((line_no, obj))
+    except (OSError, UnicodeDecodeError) as exc:
+        _die(f"cannot read {path}: {exc}")
+    return rows
+
+
 def _pipeline_for(args: argparse.Namespace, *, for_ingest: bool = False) -> RAGPipeline:
     cfg = PipelineConfig()
     if args.gate_preset:
@@ -22,20 +48,18 @@ def _pipeline_for(args: argparse.Namespace, *, for_ingest: bool = False) -> RAGP
         cfg.use_vectors = False
     if for_ingest:
         return RAGPipeline(config=cfg)
-    return RAGPipeline.load(args.store, config=cfg)
+    try:
+        return RAGPipeline.load(args.store, config=cfg)
+    except (OSError, RuntimeError, ValueError, TypeError) as exc:
+        _die(f"cannot load store {args.store!r}: {exc}")
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
     docs: list[Document] = []
-    with open(args.input, encoding="utf-8") as f:
-        for i, line in enumerate(f):
-            line = line.strip()
-            if not line:
-                continue
-            obj = json.loads(line)
-            text = obj.get("text", "")
-            meta = {k: v for k, v in obj.items() if k not in ("id", "text")}
-            docs.append(Document(id=str(obj.get("id", f"doc-{i}")), text=text, metadata=meta))
+    for line_no, obj in _read_jsonl(args.input):
+        text = obj.get("text", "")
+        meta = {k: v for k, v in obj.items() if k not in ("id", "text")}
+        docs.append(Document(id=str(obj.get("id", f"doc-{line_no - 1}")), text=text, metadata=meta))
     pipe = _pipeline_for(args, for_ingest=True)
     n_chunks = pipe.ingest(docs)
     pipe.save(args.store)
@@ -75,19 +99,16 @@ def cmd_query(args: argparse.Namespace) -> int:
 def cmd_eval(args: argparse.Namespace) -> int:
     pipe = _pipeline_for(args)
     items: list[EvalItem] = []
-    with open(args.qrels, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            obj = json.loads(line)
-            items.append(
-                EvalItem(
-                    query=obj["query"],
-                    relevant_ids=list(obj.get("relevant_ids", [])),
-                    answerable=bool(obj.get("answerable", True)),
-                )
+    for line_no, obj in _read_jsonl(args.qrels):
+        if "query" not in obj:
+            _die(f"{args.qrels}:{line_no}: missing 'query'")
+        items.append(
+            EvalItem(
+                query=obj["query"],
+                relevant_ids=list(obj.get("relevant_ids", [])),
+                answerable=bool(obj.get("answerable", True)),
             )
+        )
     report = pipe.evaluate(items)
     if args.summary:
         report = {k: v for k, v in report.items() if k != "per_query"}
