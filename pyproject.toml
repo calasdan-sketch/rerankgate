@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,14 +7,21 @@ name = "rerankgate"
 version = "0.3.0"
 description = "Agentic RAG quality gate: hybrid retrieval with a sufficiency gate, query-rewrite retries, and per-stage metrics. Local-first."
 readme = "README.md"
-license = { text = "MIT" }
-authors = [{ name = "Calas Automations Inc." }]
-keywords = ["rag", "retrieval", "rerank", "bm25", "quality-gate", "agentic"]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Calas Automations Inc.", email = "calasdan-sketch@users.noreply.github.com" }]
+keywords = ["rag", "retrieval", "rerank", "bm25", "quality-gate", "agentic", "abstention", "hallucination", "bm25-rrf"]
 requires-python = ">=3.10"
 dependencies = []
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering :: Information Analysis",
 ]
@@ -27,7 +34,10 @@ dev = ["pytest>=7", "ruff>=0.1"]
 rerankgate = "rerankgate.cli:main"
 
 [project.urls]
-Homepage = "https://calasautomations.com"
+Homepage = "https://github.com/calasdan-sketch/rerankgate"
+Repository = "https://github.com/calasdan-sketch/rerankgate"
+Issues = "https://github.com/calasdan-sketch/rerankgate/issues"
+Changelog = "https://github.com/calasdan-sketch/rerankgate/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

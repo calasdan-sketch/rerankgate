@@ -1,18 +1,56 @@
-# rerankgate
+<!-- Image URLs are absolute on purpose: GitHub resolves relative paths, PyPI does not. -->
+![rerankgate: Agentic RAG quality gate.](https://raw.githubusercontent.com/calasdan-sketch/rerankgate/main/docs/brand/rerankgate-banner.png)
 
-**Agentic RAG quality gate.** A drop-in retrieval pipeline with a decision point
-between retrieval and generation:
+**A retrieval pipeline with a quality gate between retrieval and generation: if the retrieved evidence is not good enough, the answer is never generated.**
+
+```bash
+pip install rerankgate && rerankgate demo
+```
+
+Needs Python 3.10 or newer. No dependencies for BM25-only mode; `pip install "rerankgate[local]"` adds vector search (pulls PyTorch, about 2 GB).
+
+A real run of `rerankgate demo` (built-in mini corpus, BM25-only, writes no files):
 
 ```
-query → hybrid retrieval (BM25 + vectors, RRF fusion)
-      → rerank
-      → sufficiency gate ── PASS ─→ evidence (+ optional generation & faithfulness check)
-                           FAIL ─→ rewrite query (RM3, no LLM) → retry (≤2, early-stop)
-                           exhausted → ABSTAIN with evidence + reasons
+question: What is retrieval-augmented generation?
+verdict:  answerable  (reasons: PASS)
+
+question: How do I renew a passport in Canada?
+verdict:  insufficient  (reasons: NO_CONSENSUS)
+
+The second question is not in the corpus, so the gate abstains instead of letting a generator guess.
+(demo corpus, BM25-only, no files were written; use `rerankgate ingest` on your own JSONL next)
+```
+
+- **Gate before generation.** A weighted heuristic over top score, query-term coverage, ranking margin and cross-chunk support decides PASS or abstain, with stable reason codes and a plain explanation.
+- **Retries without an LLM.** A failed attempt triggers an RM3 query rewrite and a retry (at most 2, with early stop). Still not enough: it abstains and hands back the evidence and the reasons.
+- **Local-first.** Hybrid BM25 + vectors with RRF fusion, a CLI for ingest, query and eval (with a threshold sweep), and pluggable embeddings, reranker and judge.
+
+[![PyPI](https://img.shields.io/pypi/v/rerankgate)](https://pypi.org/project/rerankgate/)
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Python](https://img.shields.io/badge/python-%3E%3D3.10-blue)
+
+## Limits up front
+
+- The heuristic gate is tuned for English keyword overlap; synonym-heavy, cross-lingual or abstract queries can under-score.
+- Threshold defaults are starting points, sanity-checked on a toy corpus, not tuned constants. Calibrate on your data with `rerankgate eval`.
+- The default faithfulness judge is token overlap: free, but gameable by extractive copying.
+- Not thread-safe. The one benchmark here (SciFact, BM25-only, one run) is not comparable with the BEIR leaderboard.
+
+Full list: [Limitations](#limitations-honest). Changes: [CHANGELOG.md](CHANGELOG.md).
+
+## How it flows
+
+```
+query -> hybrid retrieval (BM25 + vectors, RRF fusion)
+      -> rerank
+      -> sufficiency gate -- PASS --> evidence (+ optional generation & faithfulness check)
+                           FAIL --> rewrite query (RM3, no LLM) -> retry (<=2, early-stop)
+                           exhausted -> ABSTAIN with evidence + reasons
 ```
 
 **The rule:** if the retrieval wasn't good enough, the answer never gets generated.
-Local-first — the sufficiency gate works with zero LLM calls by default.
+Local-first: the sufficiency gate works with zero LLM calls by default.
 
 ## Install
 
