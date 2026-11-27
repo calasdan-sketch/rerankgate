@@ -7,6 +7,7 @@ import csv
 import json
 import os
 import sys
+import warnings
 
 from rerankgate.config import GateConfig, PipelineConfig
 from rerankgate.documents import Document
@@ -60,6 +61,8 @@ def _jsonl_docs(path: str) -> list[Document]:
     docs: list[Document] = []
     for line_no, obj in _read_jsonl(path):
         text = obj.get("text", "")
+        if not isinstance(text, str):
+            _die(f"{path}:{line_no}: 'text' must be a string")
         meta = {k: v for k, v in obj.items() if k not in ("id", "text")}
         docs.append(Document(id=str(obj.get("id", f"doc-{line_no - 1}")), text=text, metadata=meta))
     return docs
@@ -192,10 +195,15 @@ def _qrels_items(path: str) -> list[EvalItem]:
     for line_no, obj in _read_jsonl(path):
         if "query" not in obj:
             _die(f"{path}:{line_no}: missing 'query'")
+        ids = obj.get("relevant_ids", [])
+        if not isinstance(obj["query"], str):
+            _die(f"{path}:{line_no}: 'query' must be a string")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            _die(f"{path}:{line_no}: 'relevant_ids' must be a list of strings")
         items.append(
             EvalItem(
                 query=obj["query"],
-                relevant_ids=list(obj.get("relevant_ids", [])),
+                relevant_ids=ids,
                 answerable=bool(obj.get("answerable", True)),
             )
         )
@@ -238,6 +246,13 @@ def _print_sweep(args: argparse.Namespace, items: list[EvalItem], results: list[
     return 0
 
 
+def _non_negative_int(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {value}")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     import rerankgate
 
@@ -247,7 +262,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     def _common(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--gate-preset", choices=["strict", "balanced", "lenient"], default=None)
-        sp.add_argument("--max-retries", type=int, default=None)
+        sp.add_argument("--max-retries", type=_non_negative_int, default=None)
         sp.add_argument("--no-vectors", action="store_true", help="force BM25-only mode")
 
     pd = sub.add_parser("demo", help="30-second trial on a built-in corpus (no files)")
@@ -305,7 +320,11 @@ def main(argv: list[str] | None = None) -> int:
         if enc != "utf8" and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    # The CLI reports BM25-only mode itself ("note:" / "degraded:" lines); the
+    # library's UserWarning would add a Python source line on top of that.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="rerankgate: embeddings unavailable")
+        return args.func(args)
 
 
 if __name__ == "__main__":
