@@ -157,6 +157,36 @@ def cmd_query(args: argparse.Namespace) -> int:
     return rc
 
 
+DEMO_DOCS = [
+    ("rag", "Retrieval-augmented generation pairs a retriever with a generator. "
+            "The retriever finds passages and the generator writes an answer from them."),
+    ("bm25", "BM25 is a classic probabilistic ranking function that scores documents "
+             "by query term frequency, inverse document frequency and length."),
+    ("rrf", "Reciprocal rank fusion merges ranked lists from keyword search and "
+            "vector search into one ranking."),
+]
+DEMO_QUERIES = ["What is retrieval-augmented generation?",
+                "How do I renew a passport in Canada?"]
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    """Zero-setup trial: tiny built-in corpus, in memory, BM25-only."""
+    from .config import PipelineConfig
+
+    pipe = RAGPipeline(config=PipelineConfig(use_vectors=False))
+    pipe.ingest([Document(id=i, text=t) for i, t in DEMO_DOCS])
+    for q in DEMO_QUERIES:
+        out = pipe.ask(q).to_dict()
+        print(f"question: {q}")
+        print(f"verdict:  {out['verdict']}  (reasons: {', '.join(out['gate']['reasons'])})")
+        print()
+    print("The second question is not in the corpus, so the gate abstains "
+          "instead of letting a generator guess.")
+    print("(demo corpus, BM25-only, no files were written; "
+          "use `rerankgate ingest` on your own JSONL next)")
+    return 0
+
+
 def _qrels_items(path: str) -> list[EvalItem]:
     items: list[EvalItem] = []
     for line_no, obj in _read_jsonl(path):
@@ -219,6 +249,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--gate-preset", choices=["strict", "balanced", "lenient"], default=None)
         sp.add_argument("--max-retries", type=int, default=None)
         sp.add_argument("--no-vectors", action="store_true", help="force BM25-only mode")
+
+    pd = sub.add_parser("demo", help="30-second trial on a built-in corpus (no files)")
+    pd.set_defaults(func=cmd_demo)
 
     pi = sub.add_parser("ingest", help="ingest a JSONL corpus into a store")
     src = pi.add_mutually_exclusive_group(required=True)

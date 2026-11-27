@@ -112,3 +112,20 @@ def test_cli_query_fail_on_insufficient_exits_3(store, capsys):
 def test_cli_query_fail_on_insufficient_passes_answerable(store):
     argv = ["query", "--store", store, "--no-vectors", "--fail-on-insufficient"]
     assert main([*argv, "What is retrieval-augmented generation?"]) == 0
+
+
+def test_demo_shows_an_answer_and_an_abstention(capsys):
+    assert main(["demo"]) == 0
+    out = capsys.readouterr().out
+    assert "verdict:  answerable" in out
+    assert "verdict:  insufficient" in out
+    assert "no files were written" in out
+
+
+def test_python_dash_m_works():
+    import subprocess
+    import sys
+
+    r = subprocess.run([sys.executable, "-m", "rerankgate", "--version"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and "rerankgate" in r.stdout

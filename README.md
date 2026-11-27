@@ -21,6 +21,13 @@ pip install rerankgate            # zero hard dependencies (BM25-only mode)
 pip install "rerankgate[local]"   # + sentence-transformers, numpy (hybrid vectors)
 ```
 
+## Try it in 30 seconds
+
+```bash
+pip install rerankgate
+rerankgate demo     # built-in mini corpus: one answered question, one abstention
+```
+
 ## Quickstart
 
 ```python
