@@ -47,7 +47,9 @@ def test_cli_eval_sweep_prints_table_and_footer(docs, tmp_path, capsys):
     qrels = tmp_path / "q.jsonl"
     qrels.write_text(
         "\n".join(
-            json.dumps({"query": i.query, "relevant_ids": i.relevant_ids, "answerable": i.answerable})
+            json.dumps(
+                {"query": i.query, "relevant_ids": i.relevant_ids, "answerable": i.answerable}
+            )
             for i in ITEMS
         )
     )

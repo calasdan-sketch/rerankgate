@@ -37,7 +37,7 @@ rerankgate = "rerankgate.cli:main"
 Homepage = "https://github.com/calasdan-sketch/rerankgate"
 Repository = "https://github.com/calasdan-sketch/rerankgate"
 Issues = "https://github.com/calasdan-sketch/rerankgate/issues"
-Changelog = "https://github.com/calasdan-sketch/rerankgate/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/calasdan-sketch/rerankgate/blob/master/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

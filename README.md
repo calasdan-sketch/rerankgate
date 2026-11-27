@@ -1,5 +1,5 @@
 <!-- Image URLs are absolute on purpose: GitHub resolves relative paths, PyPI does not. -->
-![rerankgate: Agentic RAG quality gate.](https://raw.githubusercontent.com/calasdan-sketch/rerankgate/main/docs/brand/rerankgate-banner.png)
+![rerankgate: Agentic RAG quality gate.](https://raw.githubusercontent.com/calasdan-sketch/rerankgate/master/docs/brand/rerankgate-banner.png)
 
 **A retrieval pipeline with a quality gate between retrieval and generation: if the retrieved evidence is not good enough, the answer is never generated.**
 
