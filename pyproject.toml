@@ -9,7 +9,7 @@ description = "Agentic RAG quality gate: hybrid retrieval with a sufficiency gat
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Calas Automations Inc.", email = "calasdan-sketch@users.noreply.github.com" }]
+authors = [{ name = "Calas Automations Inc.", email = "office@calasautomations.com" }]
 keywords = ["rag", "retrieval", "rerank", "bm25", "quality-gate", "agentic", "abstention", "hallucination", "bm25-rrf"]
 requires-python = ">=3.10"
 dependencies = []
